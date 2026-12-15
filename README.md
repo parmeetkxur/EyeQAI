@@ -1,154 +1,127 @@
-# 👁️ EyeQAI — Real-Time Drowsiness & Attention Detection System
+# EyeQ 2.0 — Real-Time Attention & Drowsiness Intelligence
 
-EyeQAI is a real-time AI-based monitoring system that detects user alertness using computer vision and deep learning techniques.
-
-It classifies user state into:
-
-* **Focused** — eyes open, head forward
-* **Drowsy** — prolonged eye closure
-* **Inattentive** — head turned away
+EyeQ 2.0 is a full-stack computer vision platform that detects **FOCUSED**, **DROWSY**, and **INATTENTIVE** user states in real time using a **ResNet50 CNN**, **MediaPipe FaceMesh**, **Eye Aspect Ratio (EAR)**, **Mouth Aspect Ratio (MAR)**, and **3D Head Pose (Yaw)** estimation.
 
 ---
 
-## 🚀 Key Features
+## Architecture
 
-* Hybrid AI detection (CNN + EAR + Head Pose)
-* Real-time webcam monitoring
-* Frame smoothing to reduce false positives
-* Attention score calculation
-* REST API for metrics and logs
+```mermaid
+flowchart LR
+    Browser["Next.js Frontend<br/>(App Router, TypeScript, Tailwind, Recharts)"]
+    Webcam["Browser getUserMedia()<br/>(Resized JPEG Frames)"]
+    FastAPI["FastAPI Backend<br/>(REST + WebSockets)"]
+    SessionMgr["SessionManager<br/>(Isolated DrowsinessDetector per session)"]
+    Model["Shared Read-Only<br/>ResNet50 Weights"]
+    Mongo["MongoDB<br/>(Users, Sessions, Events)"]
 
----
+    Browser <-->|"REST (Auth, Sessions, Analytics)"| FastAPI
+    Webcam -->|"WS Binary JPEG<br/>(Single In-Flight Frame)"| FastAPI
+    FastAPI -->|"WS Live Metrics JSON"| Browser
+    FastAPI --> SessionMgr
+    SessionMgr --> Model
+    FastAPI -->|"Persist Sessions &<br/>State Transitions"| Mongo
+```
 
-## 🧠 Architecture Overview
+### Project Structure
 
-EyeQAI combines three signals for robust detection:
-
-* **CNN Model (ResNet50)** → Eye state classification
-* **EAR (Eye Aspect Ratio)** → Detects eye closure
-* **Head Pose (Yaw Angle)** → Detects distraction
-
-Final output is stabilized using **frame smoothing (3 consecutive frames)** to avoid sudden spikes.
-
----
-
-## 📂 Project Structure
-
-```bash
+```text
 EyeQAI/
-└── app/
-    ├── app.py
-    ├── detection.py
-    ├── train_model.py
-    ├── utils.py
-    ├── requirements.txt
-    ├── templates/
-    ├── static/
+├── frontend/                  # Next.js (App Router, TypeScript, Tailwind, Recharts, Lucide)
+├── backend/                   # FastAPI inference & session service (PyTorch, OpenCV, MediaPipe)
+├── chrome-extension/          # Phase 6 API & WebSocket integration specification
+├── app/                       # Legacy Flask application (retained for reference)
+├── .github/workflows/ci.yml   # GitHub Actions CI (pytest + eslint + next build)
+├── docker-compose.yml         # Local multi-container stack (MongoDB + Backend + Frontend)
+└── .env.example               # Environment variable template
 ```
-
-⚠️ Note:
-
-* `models/`, `data/`, and `venv/` are **excluded from GitHub** due to size limitations.
 
 ---
 
-## ⚙️ Setup Instructions
+## Local Setup
 
-### 1. Create Virtual Environment
+### 1. Backend (FastAPI)
 
 ```bash
-cd app
+cd backend
 python -m venv venv
-venv\Scripts\activate     # Mac/Linux: source venv/bin/activate
+# Windows: venv\Scripts\activate
+# macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
----
-
-### 2. Train the Model
+Set `MODEL_PATH` if `drowsy_model.pth` is not in `backend/models/` or `app/models/`, then start the server:
 
 ```bash
-python train_model.py
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-This will generate the trained model inside the `models/` folder.
-
----
-
-### 3. Run the Application
+### 2. Frontend (Next.js)
 
 ```bash
-python app.py
+cd frontend
+npm install
+npm run dev
 ```
 
-Open in browser:
-👉 http://localhost:5000
+Open `http://localhost:3000`.
 
----
-
-## 🌐 Deployment (Render)
-
-* **Root Directory** → `app`
-* **Build Command**
+### 3. Docker Compose
 
 ```bash
-pip install -r requirements.txt
+cp .env.example .env
+docker compose up --build
 ```
 
-* **Start Command**
+---
+
+## Deployment
+
+### Frontend → Vercel
+1. Import the repository in Vercel and set **Root Directory** to `frontend`.
+2. Configure environment variables:
+   - `NEXT_PUBLIC_API_URL=https://<your-render-backend>.onrender.com`
+   - `NEXT_PUBLIC_WS_URL=wss://<your-render-backend>.onrender.com`
+3. Deploy (`npm run build`).
+
+### Backend → Render (Docker)
+1. Create a **Web Service** on Render pointing to `backend/Dockerfile` (Root Directory: `backend`).
+2. Set environment variables:
+   - `ENVIRONMENT=production`
+   - `CORS_ORIGINS=https://<your-vercel-app>.vercel.app`
+   - `MONGODB_URI=<your-mongodb-atlas-uri>`
+   - `MONGODB_DB_NAME=eyeq`
+   - `JWT_SECRET_KEY=<strong-random-secret>`
+   - `MODEL_PATH=/app/models/drowsy_model.pth` (or mount/download weights at build/start)
+
+---
+
+## Testing
 
 ```bash
-python app.py
+# Backend unit, WebSocket, session isolation, and auth/DB tests
+cd backend
+pytest tests -v
+
+# Frontend lint & production build
+cd frontend
+npm run lint
+npm run build
 ```
 
-⚠️ Render automatically manages the virtual environment. No need to activate `venv`.
-
 ---
 
-## 📊 API Endpoints
+## Implemented Features & Known Limitations
 
-| Endpoint      | Description              |
-| ------------- | ------------------------ |
-| `/video_feed` | Live webcam stream       |
-| `/metrics`    | Real-time detection data |
-| `/logs`       | Event history            |
-| `/summary`    | Session summary          |
-| `/health`     | System health            |
+### Implemented
+- Isolated per-session `DrowsinessDetector` instances sharing read-only `ResNet50` weights.
+- Browser `getUserMedia()` webcam capture with single-in-flight WebSocket frame backpressure.
+- Preserved detection thresholds (`EAR_THRESHOLD = 0.22`, `YAW_THRESHOLD = 25.0`, `CONSEC_FRAMES = 6`) and internal `320×240` optimizations.
+- Next.js App Router SaaS UI: Landing Page, Live Monitor Dashboard, Analytics Dashboard, Session Details, Settings, Login, and Register.
+- MongoDB persistence for users, monitoring sessions, and state-transition events (no raw video stored).
+- JWT authentication (`bcrypt` password hashing) and per-session ownership enforcement.
 
----
-
-## 🎯 Detection Logic
-
-| Condition  | Output      |
-| ---------- | ----------- |
-| EAR < 0.22 | Drowsy      |
-| Yaw > 25°  | Inattentive |
-| Otherwise  | Focused     |
-
-Frame smoothing ensures stable predictions across multiple frames.
-
----
-
-## ⚠️ Important Notes
-
-* Large files (models, datasets) are excluded using `.gitignore`
-* Model can be stored externally (Google Drive / cloud)
-* System can run in EAR-only mode if model is not available
-
----
-
-## 🛠️ Tech Stack
-
-* Python
-* OpenCV
-* MediaPipe
-* PyTorch / TensorFlow
-* Flask
-
----
-
-## 📌 Future Improvements
-
-* Cloud-based model loading
-* Multi-user analytics dashboard
-* Mobile deployment
+### Known Limitations
+- **Model Weights**: `drowsy_model.pth` (~94 MB) is gitignored; if absent, the backend automatically falls back to EAR + Head-Pose mode.
+- **Docker Verification**: Dockerfiles and `docker-compose.yml` are provided, though `docker` was not installed in the local Windows environment to run a container build locally.
+- **Chrome Extension**: Phase 6 provides the integration contract in `chrome-extension/README.md` as a second-stage implementation.

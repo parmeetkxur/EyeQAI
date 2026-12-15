@@ -30,17 +30,22 @@ export function Navbar() {
   const [user, setUser] = useState<UserProfile | null>(null);
 
   useEffect(() => {
+    let active = true;
     const token = localStorage.getItem("eyeq_token");
     if (!token) {
-      setUser(null);
       return;
     }
     api
       .getMe()
-      .then(setUser)
+      .then((profile) => {
+        if (active) setUser(profile);
+      })
       .catch(() => {
-        setUser(null);
+        if (active) setUser(null);
       });
+    return () => {
+      active = false;
+    };
   }, [pathname]);
 
   const handleLogout = () => {
