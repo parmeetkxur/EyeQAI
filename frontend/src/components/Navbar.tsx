@@ -1,17 +1,21 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BarChart3,
   Eye,
   LogIn,
+  LogOut,
   Moon,
   Settings,
   Sun,
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
+import { api } from "@/services/api";
+import type { UserProfile } from "@/types/eyeq";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Live Monitor", icon: Activity },
@@ -21,7 +25,29 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const [user, setUser] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem("eyeq_token");
+    if (!token) {
+      setUser(null);
+      return;
+    }
+    api
+      .getMe()
+      .then(setUser)
+      .catch(() => {
+        setUser(null);
+      });
+  }, [pathname]);
+
+  const handleLogout = () => {
+    localStorage.removeItem("eyeq_token");
+    setUser(null);
+    router.push("/login");
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
@@ -43,7 +69,8 @@ export function Navbar() {
         <nav className="hidden items-center gap-1 md:flex">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -75,13 +102,29 @@ export function Navbar() {
             )}
           </button>
 
-          <Link
-            href="/login"
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
-          >
-            <LogIn className="h-4 w-4" />
-            <span>Sign in</span>
-          </Link>
+          {user ? (
+            <div className="flex items-center gap-2">
+              <span className="hidden text-xs font-medium text-slate-300 sm:inline">
+                {user.name}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>Sign in</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

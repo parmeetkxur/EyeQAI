@@ -9,6 +9,7 @@ from app.api.v1 import api_router
 from app.api.v1.health import router as health_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.db.mongodb import MongoDatabase
 from app.detection.model_registry import ModelRegistry
 from app.services.session_manager import SessionManager
 
@@ -17,6 +18,9 @@ from app.services.session_manager import SessionManager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     logger = configure_logging(settings.LOG_LEVEL)
+
+    db = MongoDatabase(settings.MONGODB_URI, settings.MONGODB_DB_NAME)
+    await db.connect()
 
     registry = ModelRegistry(settings.MODEL_PATH)
     registry.load()
@@ -28,6 +32,7 @@ async def lifespan(app: FastAPI):
     )
 
     app.state.start_time = time.monotonic()
+    app.state.db = db
     app.state.model_registry = registry
     app.state.session_manager = session_manager
     logger.info("EyeQ 2.0 backend started (env=%s)", settings.ENVIRONMENT)
@@ -37,6 +42,7 @@ async def lifespan(app: FastAPI):
     finally:
         await session_manager.close_all()
         registry.unload()
+        await db.close()
         logger.info("EyeQ 2.0 backend shut down cleanly")
 
 

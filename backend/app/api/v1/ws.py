@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
 
 from app.api.dependencies import get_ws_session_manager
 from app.core.config import get_settings
+from app.core.security import decode_access_token
 from app.services.session_manager import SessionManager
 
 logger = logging.getLogger("eyeq.ws")
@@ -44,6 +45,13 @@ async def monitor_websocket(
     if session is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Unknown session")
         return
+
+    if session.user_id is not None:
+        token = websocket.query_params.get("token")
+        payload = decode_access_token(token) if token else None
+        if payload is None or payload.get("sub") != session.user_id:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Unauthorized")
+            return
 
     settings = get_settings()
     await websocket.accept()

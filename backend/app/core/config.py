@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     SESSION_IDLE_TTL_SECONDS: int = 1800
     MAX_EVENTS_PER_SESSION: int = 1000
 
+    # MongoDB
+    MONGODB_URI: str = ""
+    MONGODB_DB_NAME: str = "eyeq"
+
+    # JWT Authentication
+    JWT_SECRET_KEY: str = "dev-insecure-change-me-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 1440
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [
