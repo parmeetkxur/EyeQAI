@@ -15,14 +15,11 @@ import math
 import threading
 import time
 from collections import deque
-from typing import Optional
+from typing import Any, Optional
 
 import cv2
 import mediapipe as mp
 import numpy as np
-import torch
-import torch.nn as nn
-from torchvision import models, transforms
 
 logger = logging.getLogger("eyeq.detector")
 
@@ -60,31 +57,52 @@ HEAD_3D_POINTS = np.array(
 
 HEAD_LANDMARK_IDS = [1, 152, 33, 263, 61, 291]
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-infer_transform = transforms.Compose(
-    [
-        transforms.ToPILImage(),
-        transforms.Resize((IMG_SIZE, IMG_SIZE)),
-        transforms.ToTensor(),
-        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-    ]
-)
-
 _DIST_COEFFS = np.zeros((4, 1), dtype=np.float64)
+_INFER_TRANSFORM: Any = None
 
 
-def load_model(model_path: str) -> nn.Module:
+def get_device_name() -> str:
+    """Return 'cuda' or 'cpu' without importing torch unless it is already/can be loaded."""
+    try:
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        return "cpu"
+
+
+def _get_infer_transform():
+    global _INFER_TRANSFORM
+    if _INFER_TRANSFORM is None:
+        from torchvision import transforms
+
+        _INFER_TRANSFORM = transforms.Compose(
+            [
+                transforms.ToPILImage(),
+                transforms.Resize((IMG_SIZE, IMG_SIZE)),
+                transforms.ToTensor(),
+                transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+            ]
+        )
+    return _INFER_TRANSFORM
+
+
+def load_model(model_path: str) -> Any:
     """Load ResNet50 drowsiness classifier weights with strict=False fallback."""
+    import torch
+    import torch.nn as nn
+    from torchvision import models
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = models.resnet50(weights=None)
     model.fc = nn.Linear(model.fc.in_features, 2)
-    ckpt = torch.load(model_path, map_location=DEVICE)
+    ckpt = torch.load(model_path, map_location=device)
     state = ckpt.get("model_state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
     try:
         model.load_state_dict(state)
     except Exception:
         model.load_state_dict(state, strict=False)
-    model.to(DEVICE)
+    model.to(device)
     model.eval()
     return model
 
@@ -136,7 +154,7 @@ class DrowsinessDetector:
     def __init__(
         self,
         model_path: Optional[str] = None,
-        shared_model: Optional[nn.Module] = None,
+        shared_model: Optional[Any] = None,
         max_events: int = 1000,
     ):
         if shared_model is not None:
@@ -278,7 +296,10 @@ class DrowsinessDetector:
         if not (self.model_loaded and self.model is not None and self._cnn_counter % CNN_SKIP == 0):
             return
         try:
-            t = infer_transform(rgb).unsqueeze(0).to(DEVICE)
+            import torch
+
+            device = next(self.model.parameters()).device
+            t = _get_infer_transform()(rgb).unsqueeze(0).to(device)
             with torch.inference_mode():
                 probs = torch.softmax(self.model(t), dim=1)[0].cpu().numpy()
             self._cached_conf = float(probs[1])

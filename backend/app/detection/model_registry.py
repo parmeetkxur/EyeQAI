@@ -2,10 +2,9 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
-import torch.nn as nn
+from typing import Any, Optional
 
-from app.detection.detector import DEVICE, load_model
+from app.detection.detector import get_device_name, load_model
 
 logger = logging.getLogger("eyeq.model_registry")
 
@@ -15,14 +14,21 @@ class ModelRegistry:
 
     def __init__(self, model_path: str):
         self.model_path = model_path
-        self.model: Optional[nn.Module] = None
+        self.model: Optional[Any] = None
         self.model_loaded: bool = False
-        self.device: str = str(DEVICE)
+        self.device: str = "cpu"
         self.load_error: Optional[str] = None
 
     def load(self) -> None:
+        if not self.model_path:
+            self.model = None
+            self.model_loaded = False
+            self.load_error = "MODEL_PATH not configured"
+            logger.info("%s — running in EAR + Head-Pose fallback mode", self.load_error)
+            return
+
         path = Path(self.model_path)
-        if not path.exists():
+        if not path.is_file():
             self.model = None
             self.model_loaded = False
             self.load_error = f"Model file not found at {path}"
@@ -31,6 +37,7 @@ class ModelRegistry:
 
         try:
             self.model = load_model(str(path))
+            self.device = get_device_name()
             self.model_loaded = True
             self.load_error = None
             logger.info("ResNet50 model loaded from %s on device=%s", path, self.device)
