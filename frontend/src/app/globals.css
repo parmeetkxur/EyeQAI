@@ -11,3 +11,60 @@
     font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
   }
 }
+
+/* Light mode overrides when the .dark class is removed by useTheme() */
+html:not(.dark) body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+html:not(.dark) .bg-slate-950 {
+  background-color: #f8fafc;
+}
+
+html:not(.dark) .bg-slate-950\/85 {
+  background-color: rgb(255 255 255 / 0.9);
+}
+
+html:not(.dark) .bg-slate-900,
+html:not(.dark) .bg-slate-900\/70,
+html:not(.dark) .bg-slate-900\/60 {
+  background-color: #ffffff;
+}
+
+html:not(.dark) .bg-slate-800 {
+  background-color: #e2e8f0;
+}
+
+html:not(.dark) .border-slate-800,
+html:not(.dark) .border-slate-800\/80,
+html:not(.dark) .border-slate-700 {
+  border-color: #cbd5e1;
+}
+
+html:not(.dark) .text-white,
+html:not(.dark) .text-slate-100 {
+  color: #0f172a;
+}
+
+html:not(.dark) .text-slate-200 {
+  color: #1e293b;
+}
+
+html:not(.dark) .text-slate-300 {
+  color: #334155;
+}
+
+html:not(.dark) .text-slate-400 {
+  color: #64748b;
+}
+
+html:not(.dark) .hover\:bg-slate-900:hover,
+html:not(.dark) .hover\:bg-slate-800:hover {
+  background-color: #f1f5f9;
+}
+
+html:not(.dark) .hover\:text-white:hover,
+html:not(.dark) .hover\:text-slate-200:hover {
+  color: #0f172a;
+}
